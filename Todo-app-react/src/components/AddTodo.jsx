@@ -14,7 +14,9 @@ function AddTodo({ onNewItem }) {
   };
 
   const handleAddButtonClicked = () => {
-    onNewItem(todoName, dueDate);
+    const trimmedName = todoName.trim();
+    if (!trimmedName) return;
+    onNewItem(trimmedName, dueDate);
     setTodoName("");
     setDueDate("");
   };
