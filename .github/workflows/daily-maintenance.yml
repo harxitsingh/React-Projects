@@ -1,0 +1,50 @@
+name: Daily React project maintenance
+
+on:
+  schedule:
+    - cron: '30 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-react-maintenance
+  cancel-in-progress: false
+
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check today's repository commits
+        id: activity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(TZ=Asia/Kolkata date +%F)T00:00:00+05:30
+          count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits" -f sha=main -f author=harxitsingh -f since="$since" --jq 'length')
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - name: Refresh project inventory when needed
+        if: steps.activity.outputs.count == '0'
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows = ["# React project inventory", "", "Generated from project package manifests.", "", "| Project | React version | Available scripts |", "| --- | --- | --- |"]
+          for path in sorted(Path(".").glob("*/package.json")):
+              data = json.loads(path.read_text())
+              react = data.get("dependencies", {}).get("react", "Not declared")
+              scripts = ", ".join(sorted(data.get("scripts", {}))) or "None"
+              rows.append(f"| {path.parent.name} | {react} | {scripts} |")
+          Path("PROJECTS.md").write_text("\n".join(rows) + "\n")
+          PY
+          git add PROJECTS.md
+          if git diff --cached --quiet; then
+            echo "Inventory is current; no commit needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs: refresh React project inventory"
+          git push origin HEAD:main
